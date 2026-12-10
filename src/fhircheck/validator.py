@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -85,7 +86,7 @@ def parse_output(data: dict, files: list[Path]) -> dict[Path, list[Issue]]:
             sev = raw.get("severity", "error")
             if sev == "fatal":
                 sev = "error"
-            location = ", ".join(raw.get("expression", []) or raw.get("location", []))
+            location = re.sub(r"/\*.*?\*/", "", ", ".join(raw.get("expression", []) or raw.get("location", [])))
             text = raw.get("details", {}).get("text") or raw.get("diagnostics", "")
             if sev == "information" and text.startswith("All OK"):
                 continue

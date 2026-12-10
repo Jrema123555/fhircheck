@@ -44,7 +44,7 @@ def test_parse_validator_output_maps_issues():
     f = Path("bundle.json")
     oo = {"resourceType": "OperationOutcome", "issue": [
         {"severity": "error", "code": "code-invalid", "details": {"text": "Bad gender"},
-         "expression": ["Bundle.entry[0].resource.gender"]},
+         "expression": ["Bundle.entry[0].resource/*Patient/p1*/.gender"]},
         {"severity": "information", "code": "informational", "details": {"text": "All OK"}}]}
     issues = parse_output(oo, [f])[f]
     assert len(issues) == 1 and issues[0].location == "Bundle.entry[0].resource.gender"
