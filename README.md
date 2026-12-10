@@ -23,6 +23,8 @@ fhircheck runs in two tiers:
 
 ## Check a Bundle without installing anything
 
+**Use the website.** [jrema123555.github.io/fhircheck](https://jrema123555.github.io/fhircheck/) runs the quick checks in your browser (nothing is uploaded) and links to the full check below.
+
 **Paste it into an issue.** Open a [new issue](../../issues/new?template=validate-bundle.yml) with the *Validate a FHIR Bundle* form, paste the Bundle and submit. A bot replies within a few minutes with the report. Edit the issue to check again. Do not paste real patient data.
 
 **Paste it into a workflow run.** In the Actions tab choose *Validate pasted Bundle (manual run)*, click *Run workflow*, paste the Bundle and run it. The report appears on the run's summary page.

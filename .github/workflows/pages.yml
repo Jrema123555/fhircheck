@@ -1,0 +1,48 @@
+name: Website
+
+# Builds the "Is my FHIR Bundle valid?" page and publishes it to GitHub Pages.
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "src/fhircheck/**", "examples/**", ".github/workflows/pages.yml"]
+  pull_request:
+    paths: ["site/**", "src/fhircheck/**", "examples/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/fhircheck _site/examples
+          cp site/index.html _site/
+          cp src/fhircheck/__init__.py src/fhircheck/issues.py src/fhircheck/nhs_number.py src/fhircheck/quick.py _site/fhircheck/
+          cp examples/valid/patient-observation-collection.json _site/examples/valid.json
+          cp examples/invalid/bad-nhs-number-and-reference.json _site/examples/invalid.json
+      - name: Browser test
+        run: |
+          pip install playwright==1.* && python -m playwright install --with-deps chromium
+          (cd _site && python -m http.server 8000 &) && sleep 1
+          python site/test_site.py http://localhost:8000/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

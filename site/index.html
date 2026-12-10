@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fhircheck: is my FHIR Bundle valid?</title>
+<style>
+  :root { --ink:#1b1f24; --muted:#57606a; --line:#d0d7de; --bg:#fff; --ok:#1a7f37; --bad:#cf222e; --warn:#9a6700; --accent:#0969da; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#e6edf3; --muted:#9198a1; --line:#3d444d; --bg:#0d1117; --ok:#3fb950; --bad:#f85149; --warn:#d29922; --accent:#4493f8; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  textarea { width:100%; min-height: 320px; padding:12px; font:13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:8px; resize: vertical; }
+  textarea.drag { border-color: var(--accent); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin: 12px 0 24px; }
+  button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .muted { color: var(--muted); font-size: 14px; }
+  #verdict { font-size: 20px; font-weight: 600; margin: 8px 0; }
+  #verdict.ok { color: var(--ok); } #verdict.bad { color: var(--bad); }
+  table { width:100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align:left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td code { font-size: 12.5px; word-break: break-all; }
+  .sev-error { color: var(--bad); font-weight: 600; } .sev-warning { color: var(--warn); font-weight: 600; } .sev-information { color: var(--muted); }
+  .box { border:1px solid var(--line); border-radius: 8px; padding: 16px; margin-top: 32px; }
+  .box h2 { font-size: 17px; margin: 0 0 8px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Is my FHIR Bundle valid?</h1>
+  <p class="lead">Paste a FHIR R4 Bundle or drop a .json file. The quick checks run entirely in your browser, so nothing you paste leaves this page.</p>
+
+  <textarea id="bundle" spellcheck="false" placeholder='{"resourceType": "Bundle", "type": "collection", "entry": [ ... ]}'></textarea>
+  <div class="row">
+    <button id="check" class="primary" disabled>Loading checker…</button>
+    <button id="example-ok">Load valid example</button>
+    <button id="example-bad">Load broken example</button>
+    <span id="status" class="muted"></span>
+  </div>
+
+  <section id="results" hidden>
+    <div id="verdict"></div>
+    <div id="summary" class="muted"></div>
+    <table id="issues" hidden>
+      <thead><tr><th>Severity</th><th>Problem</th><th>Where</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <div class="box">
+    <h2>What this page checks</h2>
+    <p class="muted">Valid JSON, Bundle type rules, transaction and batch <code>request</code> fields, duplicate <code>fullUrl</code>s, references that point to nothing in the Bundle, and NHS Number check digits.</p>
+    <h2>Full R4 and UK Core validation</h2>
+    <p class="muted">Data types, cardinality, profiles and terminology need the official HL7 validator, which can't run in a browser. To run it, <a id="full-link" href="#">send this Bundle to the GitHub check</a>. That opens a public issue and a bot replies in about 2 minutes, so only use synthetic data. You can also <a href="https://github.com/Jrema123555/fhircheck#readme">run fhircheck on your own machine</a>.</p>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js"></script>
+<script>
+const REPO = "Jrema123555/fhircheck";
+const FILES = ["__init__.py", "issues.py", "nhs_number.py", "quick.py"];
+const $ = (id) => document.getElementById(id);
+let py;
+
+async function boot() {
+  py = await loadPyodide();
+  py.FS.mkdirTree("/home/pyodide/fhircheck");
+  for (const f of FILES) {
+    const text = await (await fetch(`fhircheck/${f}`)).text();
+    py.FS.writeFile(`/home/pyodide/fhircheck/${f}`, text);
+  }
+  py.runPython(`
+import json, sys
+sys.path.insert(0, "/home/pyodide")
+from fhircheck.quick import check_bundle
+from fhircheck.issues import Issue, Severity
+
+def run_check(text):
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        return json.dumps([Issue(Severity.ERROR, "invalid-json", f"Not valid JSON: {exc}").to_dict()])
+    if not isinstance(data, dict):
+        return json.dumps([Issue(Severity.ERROR, "not-a-resource", "Top level must be a JSON object").to_dict()])
+    return json.dumps([i.to_dict() for i in check_bundle(data)])
+`);
+  $("check").disabled = false;
+  $("check").textContent = "Check Bundle";
+}
+
+function show(issues) {
+  const errors = issues.filter(i => i.severity === "error").length;
+  const warnings = issues.filter(i => i.severity === "warning").length;
+  $("results").hidden = false;
+  $("verdict").textContent = errors ? "Not valid" : "Passed the quick checks";
+  $("verdict").className = errors ? "bad" : "ok";
+  $("summary").textContent = `${errors} errors, ${warnings} warnings`;
+  const body = $("issues").querySelector("tbody");
+  body.replaceChildren();
+  for (const i of issues) {
+    const tr = document.createElement("tr");
+    const sev = document.createElement("td"); sev.textContent = i.severity; sev.className = `sev-${i.severity}`;
+    const msg = document.createElement("td"); msg.textContent = i.message;
+    const loc = document.createElement("td"); const code = document.createElement("code"); code.textContent = i.location; loc.append(code);
+    tr.append(sev, msg, loc); body.append(tr);
+  }
+  $("issues").hidden = issues.length === 0;
+}
+
+$("check").addEventListener("click", () => {
+  const text = $("bundle").value.trim();
+  if (!text) { $("status").textContent = "Paste a Bundle first."; return; }
+  if (text.startsWith("<")) { $("status").textContent = "XML is checked only by the full validator (link below)."; return; }
+  $("status").textContent = "";
+  show(JSON.parse(py.globals.get("run_check")(text)));
+});
+
+async function loadExample(name) {
+  $("bundle").value = await (await fetch(`examples/${name}`)).text();
+}
+$("example-ok").addEventListener("click", () => loadExample("valid.json"));
+$("example-bad").addEventListener("click", () => loadExample("invalid.json"));
+
+const area = $("bundle");
+area.addEventListener("dragover", (e) => { e.preventDefault(); area.classList.add("drag"); });
+area.addEventListener("dragleave", () => area.classList.remove("drag"));
+area.addEventListener("drop", async (e) => {
+  e.preventDefault(); area.classList.remove("drag");
+  const file = e.dataTransfer.files[0];
+  if (file) area.value = await file.text();
+});
+
+$("full-link").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const text = $("bundle").value.trim();
+  const base = `https://github.com/${REPO}/issues/new?template=validate-bundle.yml&title=${encodeURIComponent("Validate: pasted Bundle")}`;
+  const withBody = `${base}&bundle=${encodeURIComponent(text)}`;
+  if (text && withBody.length < 7500) { window.open(withBody, "_blank"); return; }
+  if (text) {
+    try { await navigator.clipboard.writeText(text); $("status").textContent = "Bundle copied. Paste it into the Bundle box on GitHub."; } catch {}
+  }
+  window.open(base, "_blank");
+});
+
+boot().catch((err) => { $("check").textContent = "Checker failed to load"; $("status").textContent = String(err); });
+</script>
+</body>
+</html>
