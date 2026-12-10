@@ -1,0 +1,27 @@
+{
+  "resourceType": "Bundle",
+  "id": "example-invalid",
+  "type": "transaction",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:1a2b3c4d-0000-4000-8000-000000000001",
+      "resource": {
+        "resourceType": "Patient",
+        "identifier": [
+          { "system": "https://fhir.nhs.uk/Id/nhs-number", "value": "1234567890" }
+        ],
+        "gender": "M"
+      },
+      "request": { "method": "POST", "url": "Patient" }
+    },
+    {
+      "fullUrl": "urn:uuid:1a2b3c4d-0000-4000-8000-000000000002",
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": { "text": "Heart rate" },
+        "subject": { "reference": "urn:uuid:does-not-exist" }
+      }
+    }
+  ]
+}

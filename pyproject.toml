@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fhircheck"
+version = "0.1.0"
+description = "Check FHIR R4 Bundles against the base standard and UK Core profiles"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = ["click>=8.1"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+  "Environment :: Console",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+fhircheck = "fhircheck.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fhircheck"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
