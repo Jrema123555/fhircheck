@@ -48,3 +48,13 @@ def test_parse_validator_output_maps_issues():
         {"severity": "information", "code": "informational", "details": {"text": "All OK"}}]}
     issues = parse_output(oo, [f])[f]
     assert len(issues) == 1 and issues[0].location == "Bundle.entry[0].resource.gender"
+
+
+def test_markdown_report():
+    result = run(str(EXAMPLES / "invalid"), "--quick", "--format", "markdown")
+    assert "❌ Not valid" in result.output and "| error |" in result.output
+
+
+def test_stdin():
+    result = CliRunner().invoke(main, ["validate", "-", "--quick"], input='{"resourceType":"Bundle","type":"bag"}')
+    assert result.exit_code == 1 and "invalid-type" in result.output

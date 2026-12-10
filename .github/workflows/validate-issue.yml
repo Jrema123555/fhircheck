@@ -1,0 +1,71 @@
+name: Validate pasted Bundle (issue)
+
+# Runs when someone opens or edits an issue made with the "Validate a FHIR Bundle" form,
+# then replies on the issue with the validation report.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: validate-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: contains(github.event.issue.labels.*.name, 'validate-bundle')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.fhircheck-cache
+          key: fhircheck-validator-${{ runner.os }}-v1
+      - run: pip install .
+      - name: Extract the pasted Bundle
+        id: extract
+        env:
+          PASTED_TEXT: ${{ github.event.issue.body }}
+        run: |
+          set +e
+          python scripts/extract_bundle.py "$RUNNER_TEMP/bundle.json" > "$RUNNER_TEMP/extract.txt"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          echo "file=$(tail -1 "$RUNNER_TEMP/extract.txt")" >> "$GITHUB_OUTPUT"
+      - name: Validate
+        if: steps.extract.outputs.code == '0'
+        env:
+          BODY: ${{ github.event.issue.body }}
+          BUNDLE_FILE: ${{ steps.extract.outputs.file }}
+        run: |
+          set +e
+          args=()
+          if printf '%s' "$BODY" | grep -q "UK Core"; then args+=(--uk-core); fi
+          fhircheck validate "$BUNDLE_FILE" "${args[@]}" --format markdown > "$RUNNER_TEMP/report.md" 2> "$RUNNER_TEMP/error.txt"
+          code=$?
+          if [ "$code" -eq 2 ]; then
+            { echo "### ⚠️ fhircheck could not run"; echo; echo '```'; cat "$RUNNER_TEMP/error.txt"; echo '```'; } > "$RUNNER_TEMP/report.md"
+          fi
+          exit 0
+      - name: Reply on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EXTRACT_CODE: ${{ steps.extract.outputs.code }}
+        run: |
+          if [ "$EXTRACT_CODE" != "0" ]; then
+            { echo "### ⚠️ No Bundle found"; echo; cat "$RUNNER_TEMP/extract.txt"; } > "$RUNNER_TEMP/report.md"
+          fi
+          { cat "$RUNNER_TEMP/report.md"; echo; echo "<sub>Checked by fhircheck · [run log]($RUN_URL) · edit the issue to re-check</sub>"; } > "$RUNNER_TEMP/comment.md"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F "body=@$RUNNER_TEMP/comment.md" > /dev/null

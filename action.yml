@@ -1,0 +1,56 @@
+name: fhircheck
+description: Validate FHIR R4 Bundles against the base standard and UK Core profiles.
+branding:
+  icon: check-circle
+  color: blue
+inputs:
+  paths:
+    description: Files or folders to validate (space-separated).
+    required: true
+  uk-core:
+    description: Also validate against UK Core profiles.
+    default: "false"
+  igs:
+    description: Extra FHIR packages, space-separated, as id#version.
+    default: ""
+  quick:
+    description: Run only the Python checks (no Java).
+    default: "false"
+  fail-on:
+    description: Lowest severity that fails the step (error or warning).
+    default: error
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - if: inputs.quick != 'true'
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "21"
+    - uses: actions/cache@v4
+      with:
+        path: ~/.fhircheck-cache
+        key: fhircheck-validator-${{ runner.os }}-v1
+    - shell: bash
+      run: pip install "$GITHUB_ACTION_PATH"
+    - shell: bash
+      env:
+        PATHS: ${{ inputs.paths }}
+        UK_CORE: ${{ inputs.uk-core }}
+        IGS: ${{ inputs.igs }}
+        QUICK: ${{ inputs.quick }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        args=(--fail-on "$FAIL_ON")
+        [ "$UK_CORE" = "true" ] && args+=(--uk-core)
+        [ "$QUICK" = "true" ] && args+=(--quick)
+        for ig in $IGS; do args+=(--ig "$ig"); done
+        read -ra paths <<< "$PATHS"
+        set +e
+        fhircheck validate "${paths[@]}" "${args[@]}" --format markdown > "$RUNNER_TEMP/fhircheck.md"
+        code=$?
+        cat "$RUNNER_TEMP/fhircheck.md" | tee -a "$GITHUB_STEP_SUMMARY"
+        exit $code

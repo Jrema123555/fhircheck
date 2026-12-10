@@ -21,6 +21,12 @@ fhircheck runs in two tiers:
 1. **Quick checks** in pure Python, no Java needed: JSON structure, Bundle type rules, transaction `request` fields, duplicate `fullUrl`s, references that do not resolve inside the Bundle, and NHS Number check digits.
 2. **Full checks** with the official [HL7 FHIR Validator](https://confluence.hl7.org/display/FHIR/Using+the+FHIR+Validator): R4 structure, data types, cardinality, invariants, profiles and terminology. fhircheck downloads `validator_cli.jar` once into `~/.fhircheck-cache` (override with `FHIRCHECK_CACHE`). This tier needs Java 17 or later.
 
+## Check a Bundle without installing anything
+
+**Paste it into an issue.** Open a [new issue](../../issues/new?template=validate-bundle.yml) with the *Validate a FHIR Bundle* form, paste the Bundle and submit. A bot replies within a few minutes with the report. Edit the issue to check again. Do not paste real patient data.
+
+**Paste it into a workflow run.** In the Actions tab choose *Validate pasted Bundle (manual run)*, click *Run workflow*, paste the Bundle and run it. The report appears on the run's summary page.
+
 ## Usage
 
 ```
@@ -38,7 +44,35 @@ fhircheck validate PATHS... [options]
 | `--format text\|json\|sarif\|junit` | Report format |
 | `--fail-on error\|warning` | Lowest severity that fails the run |
 
+Pass `-` to read a Bundle from stdin: `pbpaste | fhircheck validate -`. Formats also include `markdown`.
+
+UK Core rules apply to resources that declare a UK Core profile in `meta.profile`, as the HL7 validator does. Other resources are checked against base R4.
+
 Exit codes: `0` valid, `1` validation errors found, `2` the tool itself failed.
+
+## Docker
+
+```
+docker build -t fhircheck .
+docker run --rm -v "$PWD:/data" fhircheck validate bundle.json --uk-core
+```
+
+The image includes Java and the HL7 validator. Releases publish it to `ghcr.io/jrema123555/fhircheck`.
+
+## GitHub Action
+
+```yaml
+- uses: Jrema123555/fhircheck@v0.1.0
+  with:
+    paths: fhir/bundles
+    uk-core: "true"
+```
+
+The report is written to the job summary; the step fails when errors are found.
+
+## Releasing
+
+Publishing a GitHub release (e.g. tag `v0.1.0`) runs `.github/workflows/release.yml`, which uploads the package to PyPI and the image to GHCR. PyPI needs a one-time [trusted publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) set up for this repo, workflow `release.yml` and environment `pypi`.
 
 ## Development
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 from pathlib import Path
 
 import click
@@ -20,13 +21,24 @@ def collect_files(paths: tuple[str, ...]) -> list[Path]:
     files: list[Path] = []
     for raw in paths:
         p = Path(raw)
-        if p.is_dir():
+        if raw == "-":
+            files.append(_stdin_to_file())
+        elif p.is_dir():
             files += sorted(f for f in p.rglob("*") if f.suffix.lower() in (".json", ".xml"))
         elif p.is_file():
             files.append(p)
         else:
             raise click.BadParameter(f"No such file or folder: {raw}", param_hint="PATHS")
     return files
+
+
+def _stdin_to_file() -> Path:
+    """Save a Bundle piped or pasted on stdin to a temp file so both tiers can read it."""
+    text = sys.stdin.read()
+    suffix = ".xml" if text.lstrip().startswith("<") else ".json"
+    path = Path(tempfile.mkdtemp(prefix="fhircheck-")) / f"stdin{suffix}"
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 @click.group()
@@ -43,12 +55,12 @@ def main() -> None:
 @click.option("--offline", is_flag=True, help="Skip terminology server lookups.")
 @click.option("--tx", metavar="URL", help="Terminology server to use.")
 @click.option("--jar", type=click.Path(dir_okay=False), help="Path to an existing validator_cli.jar.")
-@click.option("--format", "fmt", type=click.Choice(["text", "json", "sarif", "junit"]), default="text",
+@click.option("--format", "fmt", type=click.Choice(["text", "json", "sarif", "junit", "markdown"]), default="text",
               show_default=True, help="Report format.")
 @click.option("--fail-on", type=click.Choice(["error", "warning"]), default="error", show_default=True,
               help="Lowest severity that makes the run fail.")
 def validate(paths, uk_core, igs, quick, offline, tx, jar, fmt, fail_on):
-    """Validate FHIR Bundle files, or every .json/.xml file in a folder."""
+    """Validate FHIR Bundle files, every .json/.xml file in a folder, or - for stdin."""
     try:
         files = collect_files(paths)
     except click.BadParameter as exc:

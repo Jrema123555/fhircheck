@@ -1,0 +1,52 @@
+name: Validate pasted Bundle (manual run)
+
+# Actions tab → "Validate pasted Bundle (manual run)" → Run workflow → paste the Bundle.
+# The result appears on the run's summary page.
+on:
+  workflow_dispatch:
+    inputs:
+      bundle:
+        description: "FHIR R4 Bundle (JSON or XML). Pasting multi-line JSON into this box is fine."
+        required: true
+        type: string
+      uk_core:
+        description: "Also validate against UK Core profiles"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.fhircheck-cache
+          key: fhircheck-validator-${{ runner.os }}-v1
+      - run: pip install .
+      - name: Validate
+        env:
+          PASTED_TEXT: ${{ inputs.bundle }}
+          UK_CORE: ${{ inputs.uk_core }}
+        run: |
+          file=$(python scripts/extract_bundle.py "$RUNNER_TEMP/bundle.json") || { echo "$file" >> "$GITHUB_STEP_SUMMARY"; exit 2; }
+          args=()
+          if [ "$UK_CORE" = "true" ]; then args+=(--uk-core); fi
+          set +e
+          fhircheck validate "$file" "${args[@]}" --format markdown > "$RUNNER_TEMP/report.md"
+          code=$?
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/report.md"
+          exit $code

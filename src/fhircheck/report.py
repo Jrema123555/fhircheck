@@ -15,7 +15,7 @@ COLOURS = {Severity.ERROR: "red", Severity.WARNING: "yellow", Severity.INFORMATI
 
 
 def render(results: dict[Path, list[Issue]], fmt: str) -> str:
-    return {"text": _text, "json": _json, "sarif": _sarif, "junit": _junit}[fmt](results)
+    return {"text": _text, "json": _json, "sarif": _sarif, "junit": _junit, "markdown": _markdown}[fmt](results)
 
 
 def counts(issues: list[Issue]) -> dict[str, int]:
@@ -32,6 +32,23 @@ def _text(results):
             sev = click.style(i.severity.value.upper().ljust(7), fg=COLOURS[i.severity])
             where = f" at {i.location}" if i.location else ""
             lines.append(f"  {sev} {i.message}{where}  [{i.code}]")
+    return "\n".join(lines)
+
+
+def _markdown(results):
+    def cell(text: str) -> str:
+        return text.replace("|", "\\|").replace("\n", " ")
+
+    lines = []
+    for path, issues in results.items():
+        c = counts(issues)
+        verdict = "❌ Not valid" if c["error"] else "✅ Valid"
+        lines += [f"### {verdict}: `{path.name}`", "",
+                  f"{c['error']} errors, {c['warning']} warnings, {c['information']} information", ""]
+        if issues:
+            lines += ["| Severity | Message | Location | Code |", "| --- | --- | --- | --- |"]
+            lines += [f"| {i.severity.value} | {cell(i.message)} | `{cell(i.location)}` | {i.code} |" for i in issues]
+            lines.append("")
     return "\n".join(lines)
 
 

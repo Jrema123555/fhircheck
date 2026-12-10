@@ -22,3 +22,45 @@ jobs:
         run: |
           fhircheck validate examples/valid --quick
           fhircheck validate examples/invalid --quick && exit 1 || test $? -eq 1
+
+  full-validation:
+    # End-to-end run of the official HL7 validator with UK Core.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.fhircheck-cache
+          key: fhircheck-validator-${{ runner.os }}-v1
+      - run: pip install .
+      - name: Valid example passes with UK Core
+        run: fhircheck validate examples/valid --uk-core
+      - name: Invalid example fails with exit code 1
+        run: |
+          set +e
+          fhircheck validate examples/invalid --uk-core --format json > report.json
+          code=$?
+          cat report.json
+          test "$code" -eq 1
+          python -c "import json; r=json.load(open('report.json')); assert any(i['source']=='hl7-validator' for f in r['files'] for i in f['issues']), 'no HL7 validator findings'"
+      - name: Docker image builds and runs
+        run: |
+          docker build -t fhircheck:ci .
+          docker run --rm -v "$PWD/examples:/data" fhircheck:ci validate /data/valid --quick
+
+  action:
+    # The repository's own GitHub Action, used the way other projects would use it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          paths: examples/valid
+          uk-core: "true"

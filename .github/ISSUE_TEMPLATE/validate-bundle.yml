@@ -1,0 +1,27 @@
+name: Validate a FHIR Bundle
+description: Paste a FHIR R4 Bundle and fhircheck replies with a validation report.
+title: "Validate: "
+labels: ["validate-bundle"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Paste a FHIR R4 Bundle (JSON or XML). A bot will reply in a few minutes with the result.
+        **Do not paste real patient data.** Issues are visible to everyone who can see this repository.
+  - type: dropdown
+    id: profiles
+    attributes:
+      label: Profiles
+      options:
+        - UK Core
+        - Base FHIR R4 only
+    validations:
+      required: true
+  - type: textarea
+    id: bundle
+    attributes:
+      label: Bundle
+      description: The whole Bundle, starting with {"resourceType":"Bundle" or <Bundle.
+      render: json
+    validations:
+      required: true

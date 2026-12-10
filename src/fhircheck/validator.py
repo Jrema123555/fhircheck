@@ -71,8 +71,7 @@ def run_validator(files: list[Path], igs: list[str], tx: str | None = None, offl
         cmd = build_command(java, jar_path, files, igs, tx, offline, output)
         proc = subprocess.run(cmd, capture_output=True, text=True)
         if not output.is_file():
-            tail = (proc.stdout + proc.stderr).strip().splitlines()[-15:]
-            raise ValidatorUnavailable("The HL7 validator did not produce a report:\n" + "\n".join(tail))
+            raise ValidatorUnavailable("The HL7 validator did not produce a report:\n" + summarise_failure(proc.stdout + proc.stderr))
         return parse_output(json.loads(output.read_text(encoding="utf-8")), files)
 
 
@@ -103,3 +102,15 @@ def _file_for(oo: dict, files: list[Path]) -> Path:
                 if name and (name == str(f) or Path(name).resolve() == f.resolve()):
                     return f
     return files[0]
+
+
+def summarise_failure(log: str) -> str:
+    """Pick the lines of a validator log that explain a failure, not the Java stack trace."""
+    lines = [l for l in log.splitlines() if l.strip() and not l.lstrip().startswith("at ")
+             and not l.startswith(("Picked up", "  "))]
+    key = [l for l in lines if any(w in l for w in ("Error", "Exception", "Unable", "Failed", "not found"))]
+    picked = (key or lines)[-8:]
+    hint = ""
+    if "packages.fhir.org" in log or "Unable to" in log:
+        hint = "\nThe validator downloads FHIR packages from packages.fhir.org; check your network or proxy."
+    return "\n".join(picked) + hint

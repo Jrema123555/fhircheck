@@ -8,13 +8,25 @@
       "resource": {
         "resourceType": "Patient",
         "id": "example-patient",
+        "meta": {
+          "profile": [
+            "https://fhir.hl7.org.uk/StructureDefinition/UKCore-Patient"
+          ]
+        },
         "identifier": [
           {
             "system": "https://fhir.nhs.uk/Id/nhs-number",
             "value": "9000000009"
           }
         ],
-        "name": [{ "family": "Smith", "given": ["Jane"] }],
+        "name": [
+          {
+            "family": "Smith",
+            "given": [
+              "Jane"
+            ]
+          }
+        ],
         "gender": "female",
         "birthDate": "1980-04-12"
       }
@@ -37,10 +49,16 @@
         ],
         "code": {
           "coding": [
-            { "system": "http://snomed.info/sct", "code": "364075005", "display": "Heart rate" }
+            {
+              "system": "http://snomed.info/sct",
+              "code": "364075005",
+              "display": "Heart rate"
+            }
           ]
         },
-        "subject": { "reference": "urn:uuid:7f1d6e2a-3c4b-4b8e-9a51-1c2d3e4f5a60" },
+        "subject": {
+          "reference": "urn:uuid:7f1d6e2a-3c4b-4b8e-9a51-1c2d3e4f5a60"
+        },
         "effectiveDateTime": "2026-12-01T09:30:00Z",
         "valueQuantity": {
           "value": 72,
